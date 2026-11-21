@@ -704,12 +704,12 @@ const GRAIN=(()=>{const [c,x]=mk(),id=x.createImageData(PW,PH),d=id.data,R=rng(7
 const BASES={},LAYERC={};
 const valOf=(a,k)=>{const v=a[k];if(v===undefined||v==='?')return DEF[k];if(k==='people'&&v==='none')return 'none';return v;};
 function layerOf(a,k,lt){const v=valOf(a,k),key=k+'|'+JSON.stringify(v)+'|'+lt;return LAYERC[key]||(LAYERC[key]=LAYERS[k](v,LIGHT[lt]));}
-function compose(pic,a,t,popped){
+function compose(pic,a,t,popped,focus,pulse=0){
   const lt=typeof a.culture==='number'?a.culture:1,b=BASES[lt]||(BASES[lt]=base(LIGHT[lt]));
   const x=pic.getContext('2d'),n=LENSES.filter(l=>a[l.k]!==undefined).length,sat=.3+.7*n/8;
   x.clearRect(0,0,PW,PH);x.filter='none';x.globalAlpha=1;x.globalCompositeOperation='source-over';
   const lens=(k,blend)=>{const v=a[k];let blur=0,alpha=1,gray=0;
-    if(v===undefined){blur=9;alpha=.45;gray=.85;}else if(v==='?'){gray=1;alpha=.2;}
+    if(v===undefined){blur=9;alpha=.45;gray=.85;if(k===focus){blur=9-7*pulse;alpha=.45+.45*pulse;gray=.85-.5*pulse;}}else if(v==='?'){gray=1;alpha=.2;}
     else if(k===popped){blur=9*(1-t);alpha=.45+.55*t;gray=.85*(1-t);}
     x.save();x.globalAlpha=alpha;x.filter=`blur(${blur}px) grayscale(${gray})`;if(blend)x.globalCompositeOperation=blend;x.drawImage(layerOf(a,k,lt),0,0);x.restore();};
   const basel=c=>{x.save();x.filter=`saturate(${sat})`;x.drawImage(c,0,0);x.restore();};
@@ -747,10 +747,18 @@ function watercolor(src){
     for(let ch=0;ch<3;ch++){let v=s[j+ch];v=v+(255-v)*.16;v=v*(1+edge*1.6)*wash*gran;d[k+ch]=Math.max(0,Math.min(255,v));}d[k+3]=255;}
   x.putImageData(out,0,0);return o;}
 const REDUCE=matchMedia('(prefers-reduced-motion: reduce)').matches;
-function painter(el,onpaint){const pic=mk()[0];let anim=0;const o={style:'paint',
-  show(a,popped){cancelAnimationFrame(anim);const run=t=>{compose(pic,a,t,popped);matPrint(el,o.style==='water'&&t>=1?watercolor(pic):pic,a);if(onpaint)onpaint();};
-    if(!popped||REDUCE||a[popped]===undefined||a[popped]==='?'){run(1);return;}
-    const t0=performance.now(),tick=now=>{const t=Math.min(1,(now-t0)/750);run(1-Math.pow(1-t,3));if(t<1)anim=requestAnimationFrame(tick);};anim=requestAnimationFrame(tick);}};
+function painter(el,onpaint){const pic=mk()[0];let anim=0,loop=0,seen=true;const o={style:'paint',a:null,focus:null,
+  show(a,popped,focus){o.a=a;o.focus=focus||null;cancelAnimationFrame(anim);const run=t=>{compose(pic,a,t,popped,o.focus,0);matPrint(el,o.style==='water'&&t>=1?watercolor(pic):pic,a);if(onpaint)onpaint();};
+    if(!popped||REDUCE||a[popped]===undefined||a[popped]==='?'){run(1);o.pulse();return;}
+    const t0=performance.now(),tick=now=>{const t=Math.min(1,(now-t0)/750);run(1-Math.pow(1-t,3));if(t<1)anim=requestAnimationFrame(tick);else o.pulse();};anim=requestAnimationFrame(tick);},
+  // The part they're about to answer breathes gently, like the old picture did. Painted look only, and only while on screen.
+  pulse(){cancelAnimationFrame(loop);if(REDUCE||o.style!=='paint'||!o.focus||o.a[o.focus]!==undefined)return;
+    // Eight steps of the pulse are drawn once, then the loop only swaps finished prints.
+    const N=8,frames=[],want=o.focus;
+    const beat=now=>{if(o.focus!==want)return;if(seen){const p=.5-.5*Math.cos(now/1300*Math.PI),i=Math.round(p*(N-1));
+      if(!frames[i]){const f=document.createElement('canvas');f.width=1440;f.height=1210;compose(pic,o.a,1,null,want,i/(N-1));matPrint(f,pic,o.a);frames[i]=f;}
+      el.getContext('2d').drawImage(frames[i],0,0);if(onpaint)onpaint();}loop=requestAnimationFrame(beat);};loop=requestAnimationFrame(beat);}};
+  new IntersectionObserver(es=>{seen=es[0].isIntersecting;}).observe(el);
   return o;}
 
 /* ── example ── */
@@ -780,8 +788,8 @@ canvas.innerHTML=`<div class="looks" role="group" aria-label="Look"><button type
 const sCanvas=document.getElementById('sCanvas'),framed=document.getElementById('framed'),room=document.getElementById('room');
 const studioP=painter(sCanvas,()=>{if(!room.hidden)framed.getContext('2d').drawImage(sCanvas,0,0);});
 canvas.querySelectorAll('.looks button').forEach(b=>b.onclick=()=>{const st=b.dataset.s;canvas.querySelectorAll('.looks button').forEach(q=>q.setAttribute('aria-pressed',q===b));
-  studioP.style=st==='water'?'water':'paint';sCanvas.hidden=st==='wall';room.hidden=st!=='wall';studioP.show(A);});
-function paint(){studioP.show(A,popped);popped=null;}
+  studioP.style=st==='water'?'water':st==='wall'?'wall':'paint';sCanvas.hidden=st==='wall';room.hidden=st!=='wall';paint();});
+function paint(){studioP.show(A,popped,step>=1&&step<=8?LENSES[step-1].k:null);popped=null;}
 
 function dots(){return `<div class="dots" aria-label="Progress">${LENSES.map((l,i)=>{
   const k=l.k,cls=[A[k]==='?'?'unk':answered(k)?'done':'',step===i+1?'now':''].join(' ');
@@ -863,7 +871,7 @@ function save(){
   sCanvas.toBlob(b=>{const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`portrait-${(A.name||'young-person').replace(/\W+/g,'-').toLowerCase()}.png`;a.click();});
 }
 render();
-document.fonts.ready.then(()=>Promise.all(["italic 38px 'Playfair Display'","600 54px 'Playfair Display'","600 12px Inter"].map(f=>document.fonts.load(f)))).then(()=>{jordanP.show(JORDAN);studioP.show(A);});
+document.fonts.ready.then(()=>Promise.all(["italic 38px 'Playfair Display'","600 54px 'Playfair Display'","600 12px Inter"].map(f=>document.fonts.load(f)))).then(()=>{jordanP.show(JORDAN);paint();});
 
 /* ── commons ── */
 const API='/api/ppy';

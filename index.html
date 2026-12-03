@@ -887,8 +887,7 @@ document.getElementById('kinds').onclick=e=>{const b=e.target.closest('button');
 document.getElementById('filters').onclick=e=>{const b=e.target.closest('button');if(!b)return;filter=b.dataset.f;
   document.querySelectorAll('#filters button').forEach(x=>x.classList.toggle('on',x===b));drawWall();};
 
-const when=d=>{const t=new Date(d);return isNaN(t)?'':t.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'});};
-const byline=(name,role,d)=>[name&&name!=='Anonymous'?esc(name):'',role&&role!=='Visitor'?esc(role):'',when(d)].filter(Boolean).join(' · ');
+const byline=(name,role)=>[name&&name!=='Anonymous'?esc(name):'',role&&role!=='Visitor'?esc(role):''].filter(Boolean).join(' · ');
 const voted=new Set(JSON.parse(localStorage.getItem('ppy-votes')||'[]'));
 function acts(t,n,me){
   const by=t==='nom'?byline('',n.role,n.created_at):byline(n.author,n.role,n.created_at);
